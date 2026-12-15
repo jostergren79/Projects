@@ -111,14 +111,16 @@ def _dedupe_by_context_keep_latest_filing(rows: list[dict]) -> list[dict]:
     """Deduplicate rows by SEC context identity and keep latest filed value."""
     latest = {}
     for r in rows:
-        key = (r["period"], r.get("fy"), r.get("fp"), r.get("form"), r.get("frame"))
+        # start is part of the identity: a standalone quarter and a YTD total can share
+        # period/fy/fp/form when EDGAR omits frame, and both are needed downstream.
+        key = (r["period"], r.get("start"), r.get("fy"), r.get("fp"), r.get("form"), r.get("frame"))
         prev = latest.get(key)
         if prev is None or (r.get("filed") or "") > (prev.get("filed") or ""):
             latest[key] = r
     return list(latest.values())
 
 
-def _normalize_row_to_quarter_value(row: dict, fy_fp_map: dict) -> Optional[float]:
+def _normalize_row_to_quarter_value(row: dict, fy_fp_map: dict, derive_q4: bool = True) -> Optional[float]:
     """
     Normalize SEC fact rows to quarter-level values.
 
@@ -145,8 +147,20 @@ def _normalize_row_to_quarter_value(row: dict, fy_fp_map: dict) -> Optional[floa
         return val
 
     if fp == "FY":
-        # FY contexts are typically annual; keep only if duration is clearly quarterly.
-        return val if _looks_like_single_quarter_duration(days) else None
+        # FY contexts are typically annual. Keep quarter-length ones as-is.
+        if _looks_like_single_quarter_duration(days):
+            return val
+        # Annual context: derive fiscal Q4 = FY total minus 9-month YTD (Q3 cumulative
+        # sharing the same fiscal-year start). Without this, the quarter covered by a
+        # 10-K never appears and the dashboard looks stale right after a 10-K filing.
+        # Not valid for per-share values (EPS), which don't subtract cleanly.
+        if not derive_q4 or days is None or not (350 <= days <= 380):
+            return None
+        q3 = fy_fp_map.get((row.get("start"), "Q3"))
+        q3_days = q3.get("duration_days") if q3 else None
+        if q3 and q3.get("value") is not None and q3_days is not None and 250 <= q3_days <= 290:
+            return val - q3["value"]
+        return None
 
     # Fallback for missing/odd fp: accept if duration itself is quarter-like.
     if _looks_like_single_quarter_duration(days):
@@ -186,7 +200,8 @@ def _is_recent_concept(rows: list[dict], max_age_days: int = MAX_CONCEPT_AGE_DAY
 
 
 def _prefer_quarterly_filing_rows(rows: list[dict]) -> list[dict]:
-    ten_q = [r for r in rows if r.get("form") == "10-Q"]
+    # Keep fiscal Q4 rows derived from 10-K annual totals alongside 10-Q rows.
+    ten_q = [r for r in rows if r.get("form") == "10-Q" or r.get("derived_q4")]
     return ten_q if ten_q else rows
 
 def _extract_quarterly_rows_for_concept(facts: dict, concept: str) -> list:
@@ -204,6 +219,7 @@ def _extract_quarterly_rows_for_concept(facts: dict, concept: str) -> list:
         units = usgaap[concept]["units"]
         # Most financial concepts use USD; EPS uses USD/shares
         unit_data = units.get("USD") or units.get("USD/shares") or []
+        is_per_share = not units.get("USD") and bool(units.get("USD/shares"))
     except KeyError:
         return []
 
@@ -252,10 +268,16 @@ def _extract_quarterly_rows_for_concept(facts: dict, concept: str) -> list:
 
     normalized = []
     for r in rows:
-        qv = _normalize_row_to_quarter_value(r, fy_fp_map)
+        qv = _normalize_row_to_quarter_value(r, fy_fp_map, derive_q4=not is_per_share)
         if qv is None:
             continue
-        normalized.append({**r, "value": qv})
+        out = {**r, "value": qv}
+        if r.get("fp") == "FY" and not _looks_like_single_quarter_duration(r.get("duration_days")):
+            # Derived fiscal Q4 from a 10-K: relabel so downstream code treats it as a quarter.
+            out["fp"] = "Q4"
+            out["derived_q4"] = True
+            out["duration_days"] = None
+        normalized.append(out)
 
     # Collapse to one row per quarter-end, preferring 10-Q and latest filed.
     best_by_period = {}
@@ -266,8 +288,11 @@ def _extract_quarterly_rows_for_concept(facts: dict, concept: str) -> list:
             best_by_period[period] = r
             continue
 
-        prev_key = (1 if prev.get("form") == "10-Q" else 0, prev.get("filed") or "")
-        curr_key = (1 if r.get("form") == "10-Q" else 0, r.get("filed") or "")
+        # On ties, prefer a standalone quarter fact over one backed out of a YTD total.
+        prev_key = (1 if prev.get("form") == "10-Q" else 0, prev.get("filed") or "",
+                    1 if _looks_like_single_quarter_duration(prev.get("duration_days")) else 0)
+        curr_key = (1 if r.get("form") == "10-Q" else 0, r.get("filed") or "",
+                    1 if _looks_like_single_quarter_duration(r.get("duration_days")) else 0)
         if curr_key > prev_key:
             best_by_period[period] = r
 

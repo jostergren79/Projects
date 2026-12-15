@@ -68,6 +68,24 @@ prior-year cumulative as the differencing base — producing impossible per-quar
 within one fiscal year always share that year's start date, so keying on `start_date` pairs
 them unambiguously regardless of how EDGAR tags the `fy` field.
 
+**Fiscal Q4 from the 10-K (v1.7.6).** There is no Q4 10-Q; the fourth quarter only
+exists inside the 10-K's annual total. An annual `FY` row (350–380 days) is converted to
+a standalone Q4 value:
+
+- Q4 standalone = FY total − Q3 YTD (9-month row, 250–290 days, same `start_date`)
+
+Derived rows are relabeled `fp = "Q4"`, carry `derived_q4 = true`, and are kept by
+`_prefer_quarterly_filing_rows()` alongside 10-Q rows. Per-share concepts (EPS, unit
+`USD/shares`) are never derived this way because per-share values do not subtract
+cleanly; Q4 EPS shows as unavailable. If the filer has no 9-month YTD row (it reports
+standalone quarters only), Q4 is not derived. Before v1.7.6, annual rows were dropped,
+so a company that had just filed its 10-K showed its Q3 as the latest quarter.
+
+**Context identity (v1.7.6).** Rows are deduplicated on
+`(period, start, fy, fp, form, frame)`. Including `start` keeps a standalone quarter and
+its YTD total apart when EDGAR omits `frame`; both are needed for differencing. When both
+yield a value for the same quarter-end, the standalone quarter fact is preferred.
+
 ---
 
 ## 3. Gross Profit Derivation
@@ -230,10 +248,16 @@ rules-based logic — it is not AI-generated or sourced from any external narrat
 
 | Condition | Sentence appended |
 |-----------|------------------|
-| Revenue YoY ≥ +5% AND gross margin expanded YoY | "Overall, the quarter reflected strong top-line momentum with improving profitability." |
 | Revenue YoY < −5% | "The quarter reflected revenue pressure, with top-line results below prior-year levels." |
-| Revenue YoY ≥ 0% (and not ≥ +5% with expansion) | "Results were broadly stable relative to the prior year." |
 | Revenue YoY < 0% (and not < −5%) | "The quarter reflected modest revenue headwinds relative to the prior year." |
+| Revenue YoY ≥ +5% AND gross margin expanded YoY | "Overall, the quarter reflected strong top-line momentum with improving profitability." |
+| Revenue YoY ≥ +5% AND gross margin contracted YoY | "Revenue grew, but gross margin came under pressure relative to the prior year." |
+| Revenue YoY ≥ +5% AND gross margin roughly flat (< 0.3pp change) | "Revenue grew with gross margin roughly in line with the prior year." |
+| 0% ≤ Revenue YoY < +5% AND gross margin contracted YoY | "Revenue was roughly flat, with gross margin pressure relative to the prior year." |
+| 0% ≤ Revenue YoY < +5% otherwise | "Results were broadly stable relative to the prior year." |
+
+(v1.7.6: before this, any non-negative revenue growth without margin expansion read
+"broadly stable", including +19,000% growth with a 52pp gross margin contraction.)
 
 All other sentences in the summary (revenue amount, margin direction, EPS) are
 constructed by substituting computed values into fixed templates. No inference or
@@ -304,6 +328,8 @@ Net score = sum of votes (range: −3 to +3).
 **Signals 2 and 3** compare the latest quarter to the immediately prior quarter
 (not the year-ago quarter), capturing recent directional momentum rather than
 cyclical or seasonal patterns.
+The board labels these chips "Gross Margin QoQ" and "Op Margin QoQ" (v1.7.6) so they
+are not read as the year-over-year margin changes shown on the company dashboard.
 
 **Display cap and ordering:**
 

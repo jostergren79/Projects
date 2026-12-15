@@ -10,6 +10,29 @@ Versioning follows [Semantic Versioning](https://semver.org/):
 
 ---
 
+## [1.7.6] — 2026-12-15
+
+Data correctness: fiscal Q4, summary wording, Signal Board labels.
+
+### Fixed
+- **Fiscal Q4 missing after a 10-K** — annual 10-K totals were discarded, so a company
+  that just filed its 10-K (e.g., HP, FY ending Oct 31) still showed its July quarter as
+  the latest. Q4 is now derived as FY total minus 9-month YTD. EPS is not derived.
+- **YTD row lost in dedupe** — a standalone quarter and its YTD total with the same end
+  date were merged when EDGAR omitted `frame`, which could drop the 9-month base. `start`
+  is now part of the context key.
+- **"Broadly stable" summary** — no longer used for strong growth with margin contraction
+  (Polomar: +19,463% revenue, gross margin −52.6pp). New growth/margin-pressure wording.
+
+### Changed
+- **Signal Board margin chips** now read "Gross Margin QoQ" / "Op Margin QoQ" to make
+  the documented prior-quarter comparison explicit next to the dashboard's YoY figures.
+
+### Added
+- Tests: `tests/test_q4_derivation.py`, `tests/test_endpoints_q4.py`.
+
+---
+
 ## [1.7.5] — 2026-06-02
 
 Backend reliability: two webhook/analytics fixes.

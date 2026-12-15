@@ -1299,11 +1299,11 @@
       }
       if (q1 && q0.gross_margin_pct != null && q1.gross_margin_pct != null) {
         const delta = q0.gross_margin_pct - q1.gross_margin_pct;
-        signals.push({ label: 'Gross Margin', value: (delta >= 0 ? '+' : '') + delta.toFixed(1) + 'pp', dir: delta >= 0 ? 1 : -1 });
+        signals.push({ label: 'Gross Margin QoQ', value: (delta >= 0 ? '+' : '') + delta.toFixed(1) + 'pp', dir: delta >= 0 ? 1 : -1 });
       }
       if (q1 && q0.operating_margin_pct != null && q1.operating_margin_pct != null) {
         const delta = q0.operating_margin_pct - q1.operating_margin_pct;
-        signals.push({ label: 'Op Margin', value: (delta >= 0 ? '+' : '') + delta.toFixed(1) + 'pp', dir: delta >= 0 ? 1 : -1 });
+        signals.push({ label: 'Op Margin QoQ', value: (delta >= 0 ? '+' : '') + delta.toFixed(1) + 'pp', dir: delta >= 0 ? 1 : -1 });
       }
 
       if (!signals.length) return null;
@@ -2252,7 +2252,7 @@
       EdgarWolf &mdash; Questions or feedback? <a href="mailto:jason@edgarwolf.com">jason@edgarwolf.com</a>
       &nbsp;&middot;&nbsp; <a href="/privacy">Privacy Policy</a>
       &nbsp;&middot;&nbsp; <a href="/terms">Terms of Service</a>
-      &nbsp;&middot;&nbsp; v1.7.5
+      &nbsp;&middot;&nbsp; v1.7.6
     </div>
   </footer>
 </body>

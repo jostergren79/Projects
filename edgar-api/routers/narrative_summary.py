@@ -174,14 +174,22 @@ async def company_summary(cik: str):
 
     # 5. Outlook tone
     if rev_yoy is not None and gm is not None:
-        if rev_yoy >= 5 and (gm_comment and "expanded" in (gm_comment or "")):
-            sentences.append("Overall, the quarter reflected strong top-line momentum with improving profitability.")
-        elif rev_yoy < -5:
+        gm_up   = bool(gm_comment and "expanded" in gm_comment)
+        gm_down = bool(gm_comment and "contracted" in gm_comment)
+        if rev_yoy < -5:
             sentences.append("The quarter reflected revenue pressure, with top-line results below prior-year levels.")
-        elif rev_yoy >= 0:
-            sentences.append("Results were broadly stable relative to the prior year.")
-        else:
+        elif rev_yoy < 0:
             sentences.append("The quarter reflected modest revenue headwinds relative to the prior year.")
+        elif rev_yoy >= 5 and gm_up:
+            sentences.append("Overall, the quarter reflected strong top-line momentum with improving profitability.")
+        elif rev_yoy >= 5 and gm_down:
+            sentences.append("Revenue grew, but gross margin came under pressure relative to the prior year.")
+        elif rev_yoy >= 5:
+            sentences.append("Revenue grew with gross margin roughly in line with the prior year.")
+        elif gm_down:
+            sentences.append("Revenue was roughly flat, with gross margin pressure relative to the prior year.")
+        else:
+            sentences.append("Results were broadly stable relative to the prior year.")
 
     return {
         "cik":     cik10,
